@@ -7,6 +7,21 @@ PY="/data/rauschecker1/jkw/envs/autofeeder/bin/python"
 BRAIN="$HOME/arcadia/jkw_obs-brain"
 LOG="$AF/logs/daily.log"
 mkdir -p "$AF/logs"
+
+# One run per date across every host that shares this home (scs, larson, fairfield): any login there
+# starts the timer, and on 2026-11-25 two hosts ran at once. mkdir is atomic, also over NFS, so the
+# first host wins. Rerun the same day with: AUTOFEEDER_FORCE=1 ./run_daily.sh
+[ -x "$PY" ] || { echo "autofeeder: $PY not available on $(hostname); not running" | tee -a "$LOG"; exit 1; }
+LOCKS="$AF/logs/run-locks"
+LOCK="$LOCKS/$(date +%F)"
+mkdir -p "$LOCKS"
+if mkdir "$LOCK" 2>/dev/null; then
+  echo "$(hostname) pid $$ $(date '+%F %T %Z')" > "$LOCK/owner"
+elif [ "${AUTOFEEDER_FORCE:-}" != 1 ]; then
+  echo "===== $(date '+%F %T %Z') autofeeder skipped on $(hostname): today's run belongs to $(cat "$LOCK/owner" 2>/dev/null || echo 'another host') =====" | tee -a "$LOG"
+  exit 0
+fi
+
 {
   echo "===== $(date '+%F %T %Z') autofeeder start ====="
   cd "$AF" && "$PY" autofeeder.py --all --cooldown 0
